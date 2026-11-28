@@ -60,6 +60,30 @@ interface ScannedLog {
   value: bigint
 }
 
+interface CacheShape {
+  logs: { hash: `0x${string}`; logIndex: number; blockNumber: string; from: `0x${string}`; to: `0x${string}`; value: string }[]
+  times: [string, number][]
+  lowest: string | null
+  highest: string | null
+  searchedSince: number | null
+}
+
+const cacheKey = (address: string) => `paynova:activity:v1:${ARC_CHAIN_ID}:${address.toLowerCase()}`
+/** If the app was closed longer than this many blocks (about 8 hours), the gap is not rescanned automatically. */
+const MAX_GAP_BLOCKS = 60_000n
+const MAX_CACHED_LOGS = 1000
+
+/** Reads previously found transfers. Everything cached came from the chain; nothing is invented. */
+function loadCache(address: string | undefined): CacheShape | null {
+  if (!address) return null
+  try {
+    const raw = localStorage.getItem(cacheKey(address))
+    return raw ? (JSON.parse(raw) as CacheShape) : null
+  } catch {
+    return null
+  }
+}
+
 const ActivityContext = createContext<ActivityValue | null>(null)
 
 /** Remounts the scanner whenever the connected wallet changes, so no state leaks between wallets. */
@@ -76,16 +100,48 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
   const client = usePublicClient({ chainId: ARC_CHAIN_ID })
   const submitted = useSubmittedTxs()
 
-  const [logs, setLogs] = useState<Map<string, ScannedLog>>(new Map())
-  const [blockTimes, setBlockTimes] = useState<Map<string, number>>(new Map())
+  const [cached] = useState(() => loadCache(address))
+  const [logs, setLogs] = useState<Map<string, ScannedLog>>(
+    () =>
+      new Map(
+        (cached?.logs ?? []).map((l) => [`${l.hash}:${l.logIndex}`, { ...l, blockNumber: BigInt(l.blockNumber), value: BigInt(l.value) }]),
+      ),
+  )
+  const [blockTimes, setBlockTimes] = useState<Map<string, number>>(() => new Map(cached?.times ?? []))
   const [scanning, setScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
-  const [searchedSince, setSearchedSince] = useState<number | null>(null)
+  const [searchedSince, setSearchedSince] = useState<number | null>(cached?.searchedSince ?? null)
+  const [initialRange] = useState(() => ({
+    lowest: cached?.lowest ? BigInt(cached.lowest) : null,
+    highest: cached?.highest ? BigInt(cached.highest) : null,
+  }))
+  const [range, setRange] = useState<{ lowest: bigint | null; highest: bigint | null }>(initialRange)
 
   const busy = useRef(false)
   const lowest = useRef<bigint | null>(null)
   const highest = useRef<bigint | null>(null)
   const generation = useRef(0)
+
+  // Persist what has been found so history survives reloads and grows over time.
+  useEffect(() => {
+    if (!address) return
+    const newest = [...logs.values()].sort((a, b) => (a.blockNumber < b.blockNumber ? 1 : -1)).slice(0, MAX_CACHED_LOGS)
+    const keep = new Set(newest.map((l) => l.blockNumber.toString()))
+    const data: CacheShape = {
+      logs: newest.map((l) => ({ ...l, blockNumber: l.blockNumber.toString(), value: l.value.toString() })),
+      times: [...blockTimes.entries()].filter(([b]) => keep.has(b)),
+      lowest: range.lowest?.toString() ?? null,
+      highest: range.highest?.toString() ?? null,
+      searchedSince,
+    }
+    try {
+      localStorage.setItem(cacheKey(address), JSON.stringify(data))
+    } catch {
+      // Storage full or unavailable: history still works for this session.
+    }
+  }, [address, logs, blockTimes, range, searchedSince])
+
+  const syncRange = useCallback(() => setRange({ lowest: lowest.current, highest: highest.current }), [])
 
   const fetchTimes = useCallback(
     async (blocks: bigint[], gen: number) => {
@@ -167,10 +223,28 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
     setScanError(null)
     try {
       const head = await withRetry(() => client.getBlockNumber())
-      highest.current = head
-      lowest.current = head + 1n
-      await scanRange(0n, head, CHUNKS_PER_PAGE, gen)
-      await updateSearchedSince(gen)
+      const cachedHigh = initialRange.highest
+      const cachedLow = initialRange.lowest
+      if (cachedHigh !== null && cachedLow !== null && head - cachedHigh <= MAX_GAP_BLOCKS) {
+        // Continue from the saved window: fill the gap since the last visit, keep the older edge.
+        lowest.current = cachedLow
+        highest.current = cachedHigh
+        if (head > cachedHigh) {
+          const gapChunks = Number((head - cachedHigh) / CHUNK_BLOCKS) + 1
+          await scanRange(cachedHigh + 1n, head, gapChunks, gen)
+          lowest.current = cachedLow
+          highest.current = head
+        }
+      } else {
+        highest.current = head
+        lowest.current = head + 1n
+        await scanRange(0n, head, CHUNKS_PER_PAGE, gen)
+        await updateSearchedSince(gen)
+      }
+      syncRange()
+      const known = new Set((cached?.times ?? []).map(([b]) => b))
+      const missing = (cached?.logs ?? []).filter((l) => !known.has(l.blockNumber)).map((l) => BigInt(l.blockNumber))
+      if (missing.length > 0) await fetchTimes(missing, gen)
     } catch {
       if (gen === generation.current) setScanError('Could not load recent activity from Arc Mainnet. Try again in a moment.')
     } finally {
@@ -179,7 +253,7 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
         busy.current = false
       }
     }
-  }, [client, address, scanRange, updateSearchedSince])
+  }, [client, address, initialRange, cached, scanRange, fetchTimes, updateSearchedSince, syncRange])
 
   const loadOlder = useCallback(async () => {
     if (!client || !address || busy.current || lowest.current === null || lowest.current <= 0n) return
@@ -190,6 +264,7 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
     try {
       await scanRange(0n, lowest.current - 1n, CHUNKS_PER_PAGE, gen)
       await updateSearchedSince(gen)
+      syncRange()
     } catch {
       if (gen === generation.current) setScanError('Could not search older activity right now. Try again in a moment.')
     } finally {
@@ -198,7 +273,7 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
         busy.current = false
       }
     }
-  }, [client, address, scanRange, updateSearchedSince])
+  }, [client, address, scanRange, updateSearchedSince, syncRange])
 
   const refresh = useCallback(async () => {
     if (!client || !address || busy.current || highest.current === null) return
@@ -209,16 +284,18 @@ function ActivityScanner({ address, children }: { address: `0x${string}` | undef
       if (head > highest.current) {
         const from = highest.current + 1n
         const prevLowest = lowest.current
-        await scanRange(from, head, 3, gen)
+        const chunks = Math.min(Number((head - from) / CHUNK_BLOCKS) + 1, 40)
+        await scanRange(from, head, chunks, gen)
         lowest.current = prevLowest
         highest.current = head
+        syncRange()
       }
     } catch {
       // Background refresh failures stay silent; the next tick retries.
     } finally {
       if (gen === generation.current) busy.current = false
     }
-  }, [client, address, scanRange])
+  }, [client, address, scanRange, syncRange])
 
   useEffect(() => {
     if (address) void runInitial()

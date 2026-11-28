@@ -11,7 +11,7 @@ Built with [Arc Studio](https://studio.arc.io)
 - Send USDC with address and amount checks, balance and network fee checks, and a confirmation step before signing
 - Receive USDC with a QR code and copy-address button
 - Dashboard with live USDC balance and recent transactions
-- History with amount, counterparty, date, status, and explorer links
+- History with amount, counterparty, date, status, and explorer links; filter by sent or received, export to CSV, and transfers found are remembered in this browser so history grows over time
 
 ## Tech stack
 
