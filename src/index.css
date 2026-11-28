@@ -1,0 +1,146 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root,
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --bg-gradient: linear-gradient(180deg, #f9f9fc 0%, #fffcf7 52%, #fbf7f2 100%);
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-strong: rgba(255, 255, 255, 0.94);
+  --surface-muted: #f1f2f6;
+  --ink: #122d45;
+  --ink-2: #334155;
+  --muted: #5f5a75;
+  --subtle: #8a849c;
+  --border: rgba(18, 45, 69, 0.12);
+  --border-strong: rgba(25, 53, 77, 0.5);
+  --accent: #122d45;
+  --accent-hover: #1061a6;
+  --on-accent: #ffffff;
+  --link: #1061a6;
+  --focus: #85b1ed;
+  --success: #1a8047;
+  --success-bg: rgba(26, 128, 71, 0.1);
+  --danger: #ba2b4c;
+  --danger-bg: rgba(186, 43, 76, 0.09);
+  --warning: #96600a;
+  --warning-bg: rgba(200, 130, 10, 0.12);
+  --shadow: 0 1px 2px rgba(18, 45, 69, 0.04), 0 8px 30px rgba(18, 45, 69, 0.06);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0d1b2f;
+  --bg-gradient: linear-gradient(180deg, #0d1b2f 0%, #0d1b2f 58%, #122d45 100%);
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-strong: rgba(255, 255, 255, 0.11);
+  --surface-muted: #1a2a41;
+  --ink: #f9faf3;
+  --ink-2: #e3ecf9;
+  --muted: #cbd5e1;
+  --subtle: #94a3b8;
+  --border: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(203, 219, 242, 0.55);
+  --accent: #acc6e9;
+  --accent-hover: #cbdbf2;
+  --on-accent: #0d1b2f;
+  --link: #acc6e9;
+  --focus: #85b1ed;
+  --success: #8dd89f;
+  --success-bg: rgba(141, 216, 159, 0.12);
+  --danger: #f08592;
+  --danger-bg: rgba(232, 109, 122, 0.14);
+  --warning: #f0c36b;
+  --warning-bg: rgba(240, 195, 107, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 30px rgba(0, 0, 0, 0.25);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  transition: background-color 0.25s ease, color 0.25s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.app-bg {
+  background: var(--bg-gradient);
+  min-height: 100dvh;
+}
+
+.display {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', Menlo, monospace;
+}
+
+.glass {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+
+.inner {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-muted) 25%, var(--surface-strong) 50%, var(--surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: 8px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* Keep the Arc Studio watermark clear of the mobile bottom navigation. */
+.studio-watermark {
+  bottom: 16px;
+}
+
+@media (max-width: 1023px) {
+  .studio-watermark {
+    bottom: calc(92px + env(safe-area-inset-bottom));
+    right: 12px;
+    transform: scale(0.9);
+    transform-origin: bottom right;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
