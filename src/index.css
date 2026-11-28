@@ -122,20 +122,6 @@ button:disabled {
   }
 }
 
-/* Keep the Arc Studio watermark clear of the mobile bottom navigation. */
-.studio-watermark {
-  bottom: 16px;
-}
-
-@media (max-width: 1023px) {
-  .studio-watermark {
-    bottom: calc(92px + env(safe-area-inset-bottom));
-    right: 12px;
-    transform: scale(0.9);
-    transform-origin: bottom right;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
